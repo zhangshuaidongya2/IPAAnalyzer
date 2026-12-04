@@ -25,12 +25,14 @@ from PySide6.QtWidgets import (
 
 from models import to_json_compatible
 
+from ..localization import tr
+
 
 def display_value(value: Any) -> str:
     if value is None or value == "":
         return "-"
     if isinstance(value, bool):
-        return "Yes" if value else "No"
+        return tr("Yes" if value else "No")
     if isinstance(value, list):
         if not value:
             return "-"
@@ -80,7 +82,7 @@ class SelectAllTextDelegate(QStyledItemDelegate):
 class CopyableTable(QTableWidget):
     def __init__(self, columns: list[str], parent: QWidget | None = None) -> None:
         super().__init__(0, len(columns), parent)
-        self.setHorizontalHeaderLabels(columns)
+        self.setHorizontalHeaderLabels([tr(column) for column in columns])
         self.setAlternatingRowColors(True)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -98,7 +100,7 @@ class CopyableTable(QTableWidget):
 
     def contextMenuEvent(self, event) -> None:  # type: ignore[no-untyped-def]
         menu = QMenu(self)
-        action = menu.addAction("Copy")
+        action = menu.addAction(tr("Copy"))
         action.setEnabled(bool(self.selectedIndexes()))
         action.triggered.connect(self.copy_selection)
         menu.exec(event.globalPos())
@@ -132,7 +134,7 @@ class CopyableTree(QTreeWidget):
 
     def contextMenuEvent(self, event) -> None:  # type: ignore[no-untyped-def]
         menu = QMenu(self)
-        action = menu.addAction("Copy")
+        action = menu.addAction(tr("Copy"))
         action.setEnabled(bool(self.selectedIndexes()))
         action.triggered.connect(self.copy_selection)
         menu.exec(event.globalPos())
@@ -148,7 +150,7 @@ class CopyableTree(QTreeWidget):
 class ObjectTree(CopyableTree):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setHeaderLabels(["Key", "Value"])
+        self.setHeaderLabels([tr("Key"), tr("Value")])
         self.setAlternatingRowColors(True)
         self.setUniformRowHeights(True)
         self.header().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -156,24 +158,24 @@ class ObjectTree(CopyableTree):
 
     def set_data(self, data: Any) -> None:
         self.clear()
-        self._append_value(None, "root", data)
+        self._append_value(None, tr("root"), data)
         self.expandToDepth(1)
 
     def _append_value(
         self, parent: QTreeWidgetItem | None, key: str, value: Any
     ) -> None:
         if isinstance(value, dict):
-            item = QTreeWidgetItem([str(key), f"{len(value)} key(s)"])
+            item = QTreeWidgetItem([str(key), tr("{count} key(s)").format(count=len(value))])
             self._add_item(parent, item)
             for child_key, child_value in value.items():
                 self._append_value(item, str(child_key), child_value)
         elif isinstance(value, (list, tuple)):
-            item = QTreeWidgetItem([str(key), f"{len(value)} item(s)"])
+            item = QTreeWidgetItem([str(key), tr("{count} item(s)").format(count=len(value))])
             self._add_item(parent, item)
             for index, child_value in enumerate(value):
                 self._append_value(item, f"[{index}]", child_value)
         elif isinstance(value, bytes):
-            self._add_item(parent, QTreeWidgetItem([str(key), f"<{len(value)} bytes>"]))
+            self._add_item(parent, QTreeWidgetItem([str(key), tr("<{count} bytes>").format(count=len(value))]))
         else:
             self._add_item(parent, QTreeWidgetItem([str(key), display_value(value)]))
 
@@ -189,8 +191,8 @@ class SearchableText(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search")
-        self.next_button = QPushButton("Next")
+        self.search.setPlaceholderText(tr("Search"))
+        self.next_button = QPushButton(tr("Next"))
         self.next_button.setFixedWidth(64)
         self.text = QPlainTextEdit()
         self.text.setReadOnly(True)

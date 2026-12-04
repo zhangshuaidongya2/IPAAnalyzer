@@ -3,10 +3,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QLibraryInfo, QLocale, QTimer, QTranslator, Signal
 from PySide6.QtGui import QFileOpenEvent
 from PySide6.QtWidgets import QApplication
 
+from .localization import configure_language, tr
 from .main_window import MainWindow
 
 
@@ -31,6 +32,7 @@ def run_gui(
     initial_path: str | None = None,
     *,
     title: str = "IPA Analyzer",
+    language: str | None = None,
     files_directory: Path | None = None,
     quit_after_ms: int | None = None,
 ) -> int:
@@ -38,6 +40,13 @@ def run_gui(
     QCoreApplication.setOrganizationName("IPA Analyzer")
     QCoreApplication.setOrganizationDomain("ipaanalyzer.app")
     app = QApplication.instance() or IPAApplication([sys.argv[0]])
+    selected_language = configure_language(language)
+    app.setApplicationDisplayName(tr(title))
+    qt_translator = QTranslator(app)
+    if selected_language == "zh-Hans":
+        translations = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+        if qt_translator.load(QLocale("zh_CN"), "qtbase", "_", translations):
+            app.installTranslator(qt_translator)
     window = MainWindow(initial_path, title=title, files_directory=files_directory)
 
     def open_from_finder(path: str) -> None:

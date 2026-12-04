@@ -50,6 +50,7 @@ from analyzer import (
 from analyzer.utils import format_bytes
 from models import IPAAnalysisResult, to_json_compatible
 
+from .localization import diagnostic, evidence_label, tr
 from .widgets.data_views import CopyableTable, CopyableTree, ObjectTree, SearchableText
 
 
@@ -73,7 +74,7 @@ def _display(value: Any) -> str:
     if value is None or value == "":
         return "-"
     if isinstance(value, bool):
-        return "Yes" if value else "No"
+        return tr("Yes" if value else "No")
     if isinstance(value, list):
         if not value:
             return "-"
@@ -90,7 +91,7 @@ def _display(value: Any) -> str:
 def _fill_key_value_table(table: CopyableTable, rows: list[tuple[str, Any]]) -> None:
     table.setRowCount(len(rows))
     for row, (label, value) in enumerate(rows):
-        table.setItem(row, 0, QTableWidgetItem(label))
+        table.setItem(row, 0, QTableWidgetItem(tr(label)))
         table.setItem(row, 1, QTableWidgetItem(_display(value)))
     table.resizeRowsToContents()
 
@@ -108,9 +109,9 @@ class AnalysisWorker(QObject):
         try:
             self.completed.emit(IPAAnalyzer().analyze(self.path))
         except IPAAnalysisError as exc:
-            self.failed.emit(str(exc))
+            self.failed.emit(diagnostic(str(exc)))
         except Exception as exc:
-            self.failed.emit(f"Unexpected analysis failure: {exc}")
+            self.failed.emit(tr("Unexpected analysis failure: {error}").format(error=exc))
 
 
 class ImageExportWorker(QObject):
@@ -128,9 +129,9 @@ class ImageExportWorker(QObject):
             result = extract_image_resources(self.ipa_path, self.destination)
             self.completed.emit(result)
         except (OSError, ValueError, zipfile.BadZipFile) as exc:
-            self.failed.emit(f"Unable to extract image files: {exc}")
+            self.failed.emit(tr("Unable to extract image files: {error}").format(error=diagnostic(str(exc))))
         except Exception as exc:
-            self.failed.emit(f"Unexpected image extraction failure: {exc}")
+            self.failed.emit(tr("Unexpected image extraction failure: {error}").format(error=exc))
 
 
 class OverviewPage(QWidget):
@@ -140,9 +141,9 @@ class OverviewPage(QWidget):
         self.info = ObjectTree()
         self.warnings = SearchableText()
         tabs = QTabWidget()
-        tabs.addTab(self.summary, "Summary")
-        tabs.addTab(self.info, "Info.plist")
-        tabs.addTab(self.warnings, "Warnings")
+        tabs.addTab(self.summary, tr("Summary"))
+        tabs.addTab(self.info, tr("Info.plist"))
+        tabs.addTab(self.warnings, tr("Warnings"))
         layout = QVBoxLayout(self)
         layout.addWidget(tabs)
 
@@ -164,13 +165,13 @@ class OverviewPage(QWidget):
                 ("Supported Devices", device_family),
                 ("IPA Size", format_bytes(sizes.get("ipa_size"))),
                 ("Executable Size", format_bytes(sizes.get("main_executable_size"))),
-                ("Signature Type", signing.get("type")),
+                ("Signature Type", tr(signing.get("type") or "-")),
                 ("FairPlay Encrypted", macho.get("encrypted", False)),
                 ("Main App", basic.get("main_app_path")),
             ],
         )
         self.info.set_data(result.raw.get("info_plist", {}))
-        self.warnings.set_text("\n".join(result.errors) if result.errors else "No warnings.")
+        self.warnings.set_text("\n".join(diagnostic(error) for error in result.errors) if result.errors else tr("No warnings."))
 
 
 class ITunesMetadataPage(QWidget):
@@ -180,9 +181,9 @@ class ITunesMetadataPage(QWidget):
         self.all_fields = ObjectTree()
         self.xml = SearchableText()
         tabs = QTabWidget()
-        tabs.addTab(self.summary, "Summary")
-        tabs.addTab(self.all_fields, "All Fields")
-        tabs.addTab(self.xml, "XML")
+        tabs.addTab(self.summary, tr("Summary"))
+        tabs.addTab(self.all_fields, tr("All Fields"))
+        tabs.addTab(self.xml, tr("XML"))
         layout = QVBoxLayout(self)
         layout.addWidget(tabs)
 
@@ -218,7 +219,7 @@ class ITunesMetadataPage(QWidget):
         self.all_fields.set_data(metadata)
         self.xml.set_text(
             result.raw.get("itunes_metadata_xml")
-            or "iTunesMetadata.plist is not present in this IPA."
+            or tr("iTunesMetadata.plist is not present in this IPA.")
         )
 
 
@@ -232,10 +233,10 @@ class SigningPage(QWidget):
         )
         self.raw = SearchableText()
         tabs = QTabWidget()
-        tabs.addTab(self.summary, "Signature")
-        tabs.addTab(self.profile, "Provisioning Profile")
-        tabs.addTab(self.certificates, "Certificates")
-        tabs.addTab(self.raw, "Raw")
+        tabs.addTab(self.summary, tr("Signature"))
+        tabs.addTab(self.profile, tr("Provisioning Profile"))
+        tabs.addTab(self.certificates, tr("Certificates"))
+        tabs.addTab(self.raw, tr("Raw"))
         layout = QVBoxLayout(self)
         layout.addWidget(tabs)
 
@@ -244,13 +245,13 @@ class SigningPage(QWidget):
         _fill_key_value_table(
             self.summary,
             [
-                ("Type", signing.get("type")),
+                ("Type", tr(signing.get("type") or "-")),
                 ("Team ID", signing.get("team_id")),
                 ("Profile", signing.get("profile_name")),
                 ("Profile UUID", signing.get("profile_uuid")),
                 ("Created", signing.get("creation_date")),
                 ("Expires", signing.get("expiration_date")),
-                ("Evidence", signing.get("evidence")),
+                ("Evidence", [evidence_label(item) for item in signing.get("evidence") or []]),
                 ("Identifier", signing.get("code_signature", {}).get("Identifier")),
                 ("Authorities", signing.get("code_signature", {}).get("Authority")),
             ],
@@ -279,10 +280,10 @@ class EntitlementsPage(QWidget):
         self.codesign = ObjectTree()
         self.raw = SearchableText()
         tabs = QTabWidget()
-        tabs.addTab(self.effective, "Effective")
-        tabs.addTab(self.codesign, "Code Signature")
-        tabs.addTab(self.profile, "Profile")
-        tabs.addTab(self.raw, "Raw")
+        tabs.addTab(self.effective, tr("Effective"))
+        tabs.addTab(self.codesign, tr("Code Signature"))
+        tabs.addTab(self.profile, tr("Profile"))
+        tabs.addTab(self.raw, tr("Raw"))
         layout = QVBoxLayout(self)
         layout.addWidget(tabs)
 
@@ -304,9 +305,9 @@ class PermissionsPage(QWidget):
         self.table.setRowCount(len(result.permissions))
         for row, permission in enumerate(result.permissions):
             values = (
-                permission.get("permission"),
+                tr(permission.get("permission") or "-"),
                 permission.get("key"),
-                "Yes" if permission.get("declared") else "No",
+                tr("Yes" if permission.get("declared") else "No"),
                 permission.get("description") or "-",
             )
             for column, value in enumerate(values):
@@ -321,10 +322,10 @@ class MachOPage(QWidget):
         self.commands = CopyableTable(["Load Command"])
         self.raw = SearchableText()
         tabs = QTabWidget()
-        tabs.addTab(self.summary, "Summary")
-        tabs.addTab(self.libraries, "Libraries")
-        tabs.addTab(self.commands, "Load Commands")
-        tabs.addTab(self.raw, "Raw")
+        tabs.addTab(self.summary, tr("Summary"))
+        tabs.addTab(self.libraries, tr("Libraries"))
+        tabs.addTab(self.commands, tr("Load Commands"))
+        tabs.addTab(self.raw, tr("Raw"))
         layout = QVBoxLayout(self)
         layout.addWidget(tabs)
 
@@ -372,7 +373,7 @@ class URLSchemesPage(QWidget):
             "associated_domains": "Associated Domain",
         }
         for key, label in labels.items():
-            rows.extend((label, value) for value in result.url_schemes.get(key, []))
+            rows.extend((tr(label), value) for value in result.url_schemes.get(key, []))
         self.table.setRowCount(len(rows))
         for row, values in enumerate(rows):
             for column, value in enumerate(values):
@@ -418,7 +419,7 @@ class FrameworksPage(QWidget):
                     framework.get("version"),
                     ", ".join(framework.get("architectures", [])),
                     format_bytes(framework.get("size")),
-                    "Yes" if framework.get("signed") else "No",
+                    tr("Yes" if framework.get("signed") else "No"),
                     framework.get("sha256"),
                 )
                 for column, value in enumerate(values):
@@ -464,8 +465,8 @@ class ExtensionsPage(QWidget):
         self.bundles = CopyableTable(["Name", "Bundle ID", "Type", "Version", "Executable"])
         self.details = SearchableText()
         tabs = QTabWidget()
-        tabs.addTab(self.extensions, "Extensions")
-        tabs.addTab(self.bundles, "Watch / App Clips")
+        tabs.addTab(self.extensions, tr("Extensions"))
+        tabs.addTab(self.bundles, tr("Watch / App Clips"))
         splitter = QSplitter(Qt.Orientation.Vertical)
         splitter.addWidget(tabs)
         splitter.addWidget(self.details)
@@ -493,7 +494,7 @@ class ExtensionsPage(QWidget):
             values = (
                 item.get("name"),
                 item.get("bundle_id"),
-                item.get("type"),
+                tr(item.get("type") or "-"),
                 item.get("version"),
                 item.get("executable"),
             )
@@ -514,7 +515,7 @@ class FilesPage(QWidget):
         self.ipa_path = ""
         self.metadata: dict[str, dict[str, Any]] = {}
         self.tree = CopyableTree()
-        self.tree.setHeaderLabels(["IPA Contents", "Size"])
+        self.tree.setHeaderLabels([tr("IPA Contents"), tr("Size")])
         self.tree.setUniformRowHeights(True)
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -568,16 +569,16 @@ class FilesPage(QWidget):
         try:
             preview = self._read_preview(relative, int(metadata.get("size", 0)))
         except (OSError, KeyError, zipfile.BadZipFile, ValueError) as exc:
-            preview = f"Preview unavailable: {exc}"
+            preview = tr("Preview unavailable: {error}").format(error=exc)
         self.details.set_text(f"{text}\n\n{preview}")
 
     def _read_preview(self, relative: str, size: int) -> str:
         if size > self.PREVIEW_LIMIT:
-            return f"Preview omitted for files larger than {format_bytes(self.PREVIEW_LIMIT)}."
+            return tr("Preview omitted for files larger than {size}.").format(size=format_bytes(self.PREVIEW_LIMIT))
         with zipfile.ZipFile(self.ipa_path, "r") as archive:
             member = archive.getinfo(relative)
             if member.file_size > self.PREVIEW_LIMIT:
-                raise ValueError("archive entry exceeds the preview limit")
+                raise ValueError(tr("archive entry exceeds the preview limit"))
             data = archive.read(member)
         if relative.endswith((".plist", ".entitlements")):
             try:
@@ -599,7 +600,7 @@ class FilesPage(QWidget):
             printable = "".join(chr(byte) if 32 <= byte < 127 else "." for byte in chunk)
             lines.append(f"{offset:08x}  {hexadecimal:<47}  {printable}")
         if len(data) > len(visible):
-            lines.append("\nPreview truncated.")
+            lines.append("\n" + tr("Preview truncated."))
         return "\n".join(lines)
 
 
@@ -637,23 +638,23 @@ class EmptyState(QWidget):
                 )
             )
 
-        self.title = QLabel("Open an IPA to begin")
+        self.title = QLabel(tr("Open an IPA to begin"))
         self.title.setObjectName("emptyTitle")
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.subtitle = QLabel(
-            "Inspect signing, permissions, frameworks, and package contents."
+            tr("Inspect signing, permissions, frameworks, and package contents.")
         )
         self.subtitle.setObjectName("emptySubtitle")
         self.subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.subtitle.setWordWrap(True)
 
-        self.open_button = QPushButton("Choose IPA File...")
+        self.open_button = QPushButton(tr("Choose IPA File..."))
         self.open_button.setObjectName("openIpaButton")
         self.open_button.setDefault(True)
         self.open_button.clicked.connect(self.open_requested)
 
-        self.hint = QLabel("or drag and drop an .ipa file here")
+        self.hint = QLabel(tr("or drag and drop an .ipa file here"))
         self.hint.setObjectName("emptyHint")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.setWordWrap(True)
@@ -774,16 +775,16 @@ class EmptyState(QWidget):
 
     def set_loading(self, file_name: str | None) -> None:
         loading = file_name is not None
-        self.title.setText("Analyzing IPA..." if loading else "Open an IPA to begin")
+        self.title.setText(tr("Analyzing IPA...") if loading else tr("Open an IPA to begin"))
         self.subtitle.setText(
             file_name
             if loading
-            else "Inspect signing, permissions, frameworks, and package contents."
+            else tr("Inspect signing, permissions, frameworks, and package contents.")
         )
-        self.open_button.setText("Analyzing..." if loading else "Choose IPA File...")
+        self.open_button.setText(tr("Analyzing...") if loading else tr("Choose IPA File..."))
         self.open_button.setEnabled(not loading)
         self.hint.setText(
-            "Reading package metadata..." if loading else "or drag and drop an .ipa file here"
+            tr("Reading package metadata...") if loading else tr("or drag and drop an .ipa file here")
         )
 
 
@@ -796,9 +797,9 @@ class MainWindow(QMainWindow):
         files_directory: Path | None = None,
     ) -> None:
         super().__init__()
-        self._application_title = title
+        self._application_title = tr(title)
         self._files_directory = files_directory.expanduser() if files_directory else None
-        self.setWindowTitle(title)
+        self.setWindowTitle(self._application_title)
         self.resize(1180, 760)
         self.setMinimumSize(880, 600)
         self.setAcceptDrops(True)
@@ -815,17 +816,17 @@ class MainWindow(QMainWindow):
         if not app_icon.isNull():
             self.setWindowIcon(app_icon)
 
-        self.open_action = QAction("Open IPA...", self)
+        self.open_action = QAction(tr("Open IPA..."), self)
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
-        self.open_action.setToolTip("Open IPA")
+        self.open_action.setToolTip(tr("Open IPA"))
         self.open_action.triggered.connect(self.open_ipa)
-        self.export_images_action = QAction("Extract Image Files...", self)
+        self.export_images_action = QAction(tr("Extract Image Files..."), self)
         self.export_images_action.setToolTip(
-            "Extract standalone image files from the current IPA"
+            tr("Extract standalone image files from the current IPA")
         )
         self.export_images_action.setEnabled(False)
         self.export_images_action.triggered.connect(self.export_images)
-        file_menu = self.menuBar().addMenu("&File")
+        file_menu = self.menuBar().addMenu(tr("&File"))
         file_menu.addAction(self.open_action)
         file_menu.addSeparator()
         file_menu.addAction(self.export_images_action)
@@ -849,22 +850,22 @@ class MainWindow(QMainWindow):
             ("Raw Data", RawPage()),
         ]
         for name, page in self.pages:
-            self.navigation.addItem(QListWidgetItem(name))
+            self.navigation.addItem(QListWidgetItem(tr(name)))
             self.stack.addWidget(page)
         self.navigation.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.navigation.setCurrentRow(0)
 
-        self.open_another_button = QPushButton("Open Another IPA...")
+        self.open_another_button = QPushButton(tr("Open Another IPA..."))
         self.open_another_button.setMinimumHeight(34)
         self.open_another_button.clicked.connect(self.open_action.trigger)
         self.open_action.changed.connect(
             lambda: self.open_another_button.setEnabled(self.open_action.isEnabled())
         )
 
-        self.export_images_button = QPushButton("Extract Image Files...")
+        self.export_images_button = QPushButton(tr("Extract Image Files..."))
         self.export_images_button.setMinimumHeight(34)
         self.export_images_button.setToolTip(
-            "Extract standalone image files from the current IPA"
+            tr("Extract standalone image files from the current IPA")
         )
         self.export_images_button.setEnabled(False)
         self.export_images_button.clicked.connect(self.export_images_action.trigger)
@@ -900,7 +901,7 @@ class MainWindow(QMainWindow):
         self.progress.setFixedWidth(130)
         self.progress.hide()
         self.statusBar().addPermanentWidget(self.progress)
-        self.statusBar().showMessage("No IPA loaded")
+        self.statusBar().showMessage(tr("No IPA loaded"))
         self.statusBar().setVisible(False)
 
         if initial_path:
@@ -909,7 +910,7 @@ class MainWindow(QMainWindow):
     @Slot()
     def open_ipa(self) -> None:
         initial_directory = str(self._files_directory) if self._files_directory else ""
-        path, _ = QFileDialog.getOpenFileName(self, "Open IPA", initial_directory, "IPA files (*.ipa)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Open IPA"), initial_directory, tr("IPA files (*.ipa)"))
         if path:
             self.load_ipa(path)
 
@@ -918,7 +919,7 @@ class MainWindow(QMainWindow):
         if not self._current_ipa_path:
             return
         if self._thread and self._thread.isRunning():
-            self.statusBar().showMessage("Wait for the current analysis to finish")
+            self.statusBar().showMessage(tr("Wait for the current analysis to finish"))
             return
         if self._export_thread and self._export_thread.isRunning():
             return
@@ -928,7 +929,7 @@ class MainWindow(QMainWindow):
         ) or str(Path(self._current_ipa_path).parent)
         parent = QFileDialog.getExistingDirectory(
             self,
-            "Choose Where to Create the Extracted Images Folder",
+            tr("Choose Where to Create the Extracted Images Folder"),
             initial_directory,
         )
         if not parent:
@@ -941,7 +942,7 @@ class MainWindow(QMainWindow):
         self.statusBar().setVisible(True)
         self.progress.show()
         self.statusBar().showMessage(
-            f"Extracting image files from {Path(self._current_ipa_path).name}..."
+            tr("Extracting image files from {name}...").format(name=Path(self._current_ipa_path).name)
         )
 
         thread = QThread(self)
@@ -971,11 +972,11 @@ class MainWindow(QMainWindow):
     def load_ipa(self, path: str) -> None:
         if self._export_thread and self._export_thread.isRunning():
             self._pending_path = path
-            self.statusBar().showMessage(f"Queued {Path(path).name}")
+            self.statusBar().showMessage(tr("Queued {name}").format(name=Path(path).name))
             return
         if self._thread and self._thread.isRunning():
             self._pending_path = path
-            self.statusBar().showMessage(f"Queued {Path(path).name}")
+            self.statusBar().showMessage(tr("Queued {name}").format(name=Path(path).name))
             return
         self.open_action.setEnabled(False)
         self.export_images_action.setEnabled(False)
@@ -985,7 +986,7 @@ class MainWindow(QMainWindow):
             self.content_stack.setCurrentWidget(self.empty_state)
         self.statusBar().setVisible(True)
         self.progress.show()
-        self.statusBar().showMessage(f"Analyzing {Path(path).name}...")
+        self.statusBar().showMessage(tr("Analyzing {name}...").format(name=Path(path).name))
 
         thread = QThread(self)
         worker = AnalysisWorker(path)
@@ -1009,14 +1010,18 @@ class MainWindow(QMainWindow):
             if setter:
                 setter(result)
         app_name = result.basic.get("display_name") or result.basic.get("name") or Path(result.ipa_path).name
-        warning_text = f"; {len(result.errors)} warning(s)" if result.errors else ""
+        status = tr("Analysis complete")
+        if len(result.errors) == 1:
+            status = tr("Analysis complete (1 warning)")
+        elif result.errors:
+            status = tr("Analysis complete ({count} warnings)").format(count=len(result.errors))
         self.setWindowTitle(f"{app_name} - {self._application_title}")
         self._has_result = True
         self._current_ipa_path = result.ipa_path
         self.empty_state.set_loading(None)
         self.content_stack.setCurrentWidget(self.analysis_view)
         self.statusBar().setVisible(True)
-        self.statusBar().showMessage(f"Analysis complete{warning_text}")
+        self.statusBar().showMessage(status)
         self.progress.hide()
         self.open_action.setEnabled(True)
         self.export_images_action.setEnabled(
@@ -1029,10 +1034,10 @@ class MainWindow(QMainWindow):
         if not self._has_result:
             self.content_stack.setCurrentWidget(self.empty_state)
             self.statusBar().setVisible(False)
-        self.statusBar().showMessage("Analysis failed")
+        self.statusBar().showMessage(tr("Analysis failed"))
         self.progress.hide()
         self.open_action.setEnabled(True)
-        QMessageBox.critical(self, "IPA Analyzer", message)
+        QMessageBox.critical(self, self._application_title, message)
 
     @Slot()
     def _thread_finished(self) -> None:
@@ -1052,34 +1057,33 @@ class MainWindow(QMainWindow):
     def _image_export_completed(self, result: ImageExtractionResult) -> None:
         self.progress.hide()
         if result.file_count == 0:
-            self.statusBar().showMessage("No standalone image files found")
+            self.statusBar().showMessage(tr("No standalone image files found"))
             if not self._closing:
                 QMessageBox.information(
                     self,
-                    "Extract Image Files",
-                    "No standalone image files were found in this IPA.",
+                    tr("Extract Image Files"),
+                    tr("No standalone image files were found in this IPA."),
                 )
             return
 
         self.statusBar().showMessage(
-            f"Extracted {result.file_count} image file(s)"
+            tr("Extracted {count} image file(s)").format(count=result.file_count)
         )
         if not self._closing:
             QMessageBox.information(
                 self,
-                "Extract Image Files",
-                (
-                    f"Extracted {result.file_count} image file(s) "
-                    f"({format_bytes(result.total_size)}) to:\n\n{result.destination}"
+                tr("Extract Image Files"),
+                tr("Extracted {count} image file(s) ({size}) to:\n\n{destination}").format(
+                    count=result.file_count, size=format_bytes(result.total_size), destination=result.destination
                 ),
             )
 
     @Slot(str)
     def _image_export_failed(self, message: str) -> None:
         self.progress.hide()
-        self.statusBar().showMessage("Image extraction failed")
+        self.statusBar().showMessage(tr("Image extraction failed"))
         if not self._closing:
-            QMessageBox.critical(self, "Extract Image Files", message)
+            QMessageBox.critical(self, tr("Extract Image Files"), message)
 
     @Slot()
     def _export_thread_finished(self) -> None:
@@ -1123,8 +1127,11 @@ class MainWindow(QMainWindow):
         export_running = bool(self._export_thread and self._export_thread.isRunning())
         if analysis_running or export_running:
             self._closing = True
-            task = "analysis" if analysis_running else "image extraction"
-            self.statusBar().showMessage(f"Waiting for the current {task} to finish...")
+            message = (
+                tr("Waiting for the current analysis to finish...")
+                if analysis_running else tr("Waiting for the current image extraction to finish...")
+            )
+            self.statusBar().showMessage(message)
             event.ignore()
             return
         event.accept()

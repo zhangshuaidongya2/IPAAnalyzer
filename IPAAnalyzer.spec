@@ -24,6 +24,9 @@ a = Analysis(
     pathex=[str(PROJECT_ROOT)],
     binaries=[],
     datas=[
+        (str(PROJECT_ROOT / "assets" / ("jctools" if JCTOOLS else "standalone") / language / "InfoPlist.strings"), language)
+        for language in ("en.lproj", "zh-Hans.lproj")
+    ] + [
         (str(PROJECT_ROOT / "assets" / "AppIcon-1024.png"), "assets"),
         (str(PROJECT_ROOT / "LICENSE"), "Licenses/IPAInspector"),
     ],
@@ -82,7 +85,9 @@ app = BUNDLE(
     bundle_identifier="com.jctools.phoneinfo.ipa-inspector" if JCTOOLS else "com.ipaanalyzer.desktop",
     version=VERSION,
     info_plist={
-        "CFBundleDisplayName": "IPA 分析 — JCTools" if JCTOOLS else "IPA Analyzer",
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleLocalizations": ["en", "zh-Hans"],
+        "CFBundleDisplayName": "IPA Inspector — JCTools" if JCTOOLS else "IPA Analyzer",
         "CFBundleShortVersionString": VERSION,
         "CFBundleVersion": VERSION,
         "LSApplicationCategoryType": "public.app-category.developer-tools",

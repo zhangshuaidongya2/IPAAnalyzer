@@ -32,6 +32,38 @@ class GUISmokeTests(unittest.TestCase):
         cls.empty_state_class = EmptyState
         cls.window_class = MainWindow
 
+    def test_jctools_language_reaches_the_window_and_preserves_ipa_values(self) -> None:
+        from gui_main import main
+        from ui.app import MainWindow
+        from ui.localization import configure_language
+
+        self.addCleanup(configure_language, "en")
+        for language, title, button, overview, field, diagnostic in (
+            ("en", "IPA Inspector — JCTools", "Choose IPA File...", "Overview", "App Name",
+             "IPA file does not exist: /tmp/File.ipa"),
+            ("zh-Hans", "IPA 分析 — JCTools", "选择 IPA 文件…", "概览", "应用名称",
+             "IPA 文件不存在：/tmp/File.ipa"),
+        ):
+            with self.subTest(language=language):
+                def check_window(*args, **kwargs):
+                    window = MainWindow(*args, **kwargs)
+                    self.assertEqual(window.windowTitle(), title)
+                    self.assertEqual(window.empty_state.open_button.text(), button)
+                    self.assertEqual(window.navigation.item(0).text(), overview)
+                    result = IPAAnalysisResult(
+                        ipa_path="test.ipa", basic={"display_name": "Search"},
+                        errors=["IPA file does not exist: /tmp/File.ipa"]
+                    )
+                    window._analysis_completed(result)
+                    page = window.pages[0][1]
+                    self.assertEqual(page.summary.item(0, 0).text(), field)
+                    self.assertEqual(page.summary.item(0, 1).text(), "Search")
+                    self.assertEqual(page.warnings.text.toPlainText(), diagnostic)
+                    return window
+
+                with patch("ui.app.MainWindow", side_effect=check_window):
+                    self.assertEqual(main(["--jctools", "-AppleLanguages", f"({language})", "--smoke-test"]), 0)
+
     def test_empty_state_interactions(self) -> None:
         empty_state = self.empty_state_class()
         open_spy = QSignalSpy(empty_state.open_requested)
