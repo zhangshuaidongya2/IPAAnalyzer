@@ -51,6 +51,7 @@ from analyzer.utils import format_bytes
 from models import IPAAnalysisResult, to_json_compatible
 
 from .localization import diagnostic, evidence_label, tr
+from .inspector import InspectorView, INSPECTOR_STYLE, symbol
 from .widgets.data_views import CopyableTable, CopyableTree, ObjectTree, SearchableText
 
 
@@ -618,8 +619,9 @@ class RawPage(QWidget):
 class EmptyState(QWidget):
     open_requested = Signal()
 
-    def __init__(self) -> None:
+    def __init__(self, *, jctools: bool = False) -> None:
         super().__init__()
+        self._jctools = jctools
         self.setObjectName("emptyState")
         self.setProperty("dragActive", False)
         self._updating_palette = False
@@ -681,10 +683,21 @@ class EmptyState(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(48, 48, 48, 48)
         layout.addWidget(self.drop_panel, 0, Qt.AlignmentFlag.AlignCenter)
-        self._apply_palette()
+        if jctools:
+            self.drop_panel.setMinimumHeight(280)
+            content.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.hint.setWordWrap(False)
+            self.subtitle.setTextFormat(Qt.TextFormat.PlainText)
+            icon.setFixedSize(72, 72)
+            image = symbol("doc.text.magnifyingglass", 56)
+            if not image.isNull():
+                icon.setPixmap(image.pixmap(QSize(56, 56), self.devicePixelRatioF()))
+            self.set_loading(None)
+        else:
+            self._apply_palette()
 
     def _apply_palette(self) -> None:
-        if self._updating_palette:
+        if self._jctools or self._updating_palette:
             return
         self._updating_palette = True
         palette = self.palette()
@@ -786,6 +799,14 @@ class EmptyState(QWidget):
         self.hint.setText(
             tr("Reading package metadata...") if loading else tr("or drag and drop an .ipa file here")
         )
+        if self._jctools:
+            self.subtitle.setVisible(loading)
+            if file_name:
+                self.subtitle.setText(self.subtitle.fontMetrics().elidedText(
+                    file_name, Qt.TextElideMode.ElideMiddle, 400
+                ))
+            else:
+                self.title.setText(tr("IPA Inspector"))
 
 
 class MainWindow(QMainWindow):
@@ -795,6 +816,7 @@ class MainWindow(QMainWindow):
         *,
         title: str = "IPA Analyzer",
         files_directory: Path | None = None,
+        jctools: bool = False,
     ) -> None:
         super().__init__()
         self._application_title = tr(title)
@@ -831,7 +853,7 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         file_menu.addAction(self.export_images_action)
 
-        self.empty_state = EmptyState()
+        self.empty_state = EmptyState(jctools=jctools)
         self.empty_state.open_requested.connect(self.open_ipa)
 
         self.navigation = QListWidget()
@@ -875,20 +897,27 @@ class MainWindow(QMainWindow):
             )
         )
 
-        self.sidebar = QWidget()
-        self.sidebar.setFixedWidth(200)
-        sidebar_layout = QVBoxLayout(self.sidebar)
-        sidebar_layout.setContentsMargins(8, 8, 8, 10)
-        sidebar_layout.setSpacing(8)
-        sidebar_layout.addWidget(self.navigation, 1)
-        sidebar_layout.addWidget(self.export_images_button)
-        sidebar_layout.addWidget(self.open_another_button)
+        if jctools:
+            self.setStyleSheet(INSPECTOR_STYLE)
+            self.analysis_view = InspectorView(
+                self.pages, self.navigation, self.stack, self.open_another_button, self.export_images_button
+            )
+            self.statusBar().setSizeGripEnabled(False)
+        else:
+            self.sidebar = QWidget()
+            self.sidebar.setFixedWidth(200)
+            sidebar_layout = QVBoxLayout(self.sidebar)
+            sidebar_layout.setContentsMargins(8, 8, 8, 10)
+            sidebar_layout.setSpacing(8)
+            sidebar_layout.addWidget(self.navigation, 1)
+            sidebar_layout.addWidget(self.export_images_button)
+            sidebar_layout.addWidget(self.open_another_button)
 
-        self.analysis_view = QWidget()
-        layout = QHBoxLayout(self.analysis_view)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.sidebar)
-        layout.addWidget(self.stack, 1)
+            self.analysis_view = QWidget()
+            layout = QHBoxLayout(self.analysis_view)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(self.sidebar)
+            layout.addWidget(self.stack, 1)
 
         self.content_stack = QStackedWidget()
         self.content_stack.addWidget(self.empty_state)
@@ -1018,6 +1047,8 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{app_name} - {self._application_title}")
         self._has_result = True
         self._current_ipa_path = result.ipa_path
+        if isinstance(self.analysis_view, InspectorView):
+            self.analysis_view.set_result(result)
         self.empty_state.set_loading(None)
         self.content_stack.setCurrentWidget(self.analysis_view)
         self.statusBar().setVisible(True)

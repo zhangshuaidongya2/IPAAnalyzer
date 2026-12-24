@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QLibraryInfo, QLocale, QTimer, QTranslator, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QLibraryInfo, QLocale, QTimer, QTranslator, Qt, Signal
 from PySide6.QtGui import QFileOpenEvent
 from PySide6.QtWidgets import QApplication
 
@@ -32,6 +32,7 @@ def run_gui(
     initial_path: str | None = None,
     *,
     title: str = "IPA Analyzer",
+    jctools: bool = False,
     language: str | None = None,
     files_directory: Path | None = None,
     quit_after_ms: int | None = None,
@@ -47,7 +48,9 @@ def run_gui(
         translations = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
         if qt_translator.load(QLocale("zh_CN"), "qtbase", "_", translations):
             app.installTranslator(qt_translator)
-    window = MainWindow(initial_path, title=title, files_directory=files_directory)
+    if jctools:
+        app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    window = MainWindow(initial_path, title=title, files_directory=files_directory, jctools=jctools)
 
     def open_from_finder(path: str) -> None:
         window.load_ipa(path)
