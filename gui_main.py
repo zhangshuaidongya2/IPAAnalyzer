@@ -23,7 +23,6 @@ def main(argv: list[str] | None = None) -> int:
         args.ipa,
         language=args.AppleLanguages.strip('()" ') if args.AppleLanguages else None,
         title="IPA Inspector — JCTools" if args.jctools else "IPA Analyzer",
-        jctools=args.jctools,
         files_directory=args.downloads_directory,
         quit_after_ms=500 if args.smoke_test else None,
     )

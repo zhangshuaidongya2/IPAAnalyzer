@@ -32,7 +32,6 @@ def run_gui(
     initial_path: str | None = None,
     *,
     title: str = "IPA Analyzer",
-    jctools: bool = False,
     language: str | None = None,
     files_directory: Path | None = None,
     quit_after_ms: int | None = None,
@@ -48,9 +47,8 @@ def run_gui(
         translations = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
         if qt_translator.load(QLocale("zh_CN"), "qtbase", "_", translations):
             app.installTranslator(qt_translator)
-    if jctools:
-        app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
-    window = MainWindow(initial_path, title=title, files_directory=files_directory, jctools=jctools)
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    window = MainWindow(initial_path, title=title, files_directory=files_directory)
 
     def open_from_finder(path: str) -> None:
         window.load_ipa(path)

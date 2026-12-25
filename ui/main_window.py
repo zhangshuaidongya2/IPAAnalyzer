@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import (
-    QEvent,
     QObject,
     QSignalBlocker,
     QSize,
@@ -19,11 +18,10 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QIcon, QKeySequence, QPixmap
+from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
-    QHBoxLayout,
     QHeaderView,
     QLabel,
     QListWidget,
@@ -61,14 +59,6 @@ def _resource_path(relative_path: str) -> Path:
 
 
 APP_ICON_PATH = _resource_path("assets/AppIcon-1024.png")
-
-
-def _mix_color(background: QColor, foreground: QColor, amount: float) -> QColor:
-    return QColor(
-        round(background.red() + (foreground.red() - background.red()) * amount),
-        round(background.green() + (foreground.green() - background.green()) * amount),
-        round(background.blue() + (foreground.blue() - background.blue()) * amount),
-    )
 
 
 def _display(value: Any) -> str:
@@ -619,55 +609,47 @@ class RawPage(QWidget):
 class EmptyState(QWidget):
     open_requested = Signal()
 
-    def __init__(self, *, jctools: bool = False) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self._jctools = jctools
         self.setObjectName("emptyState")
         self.setProperty("dragActive", False)
-        self._updating_palette = False
 
         icon = QLabel()
         icon.setObjectName("emptyIcon")
-        icon.setFixedSize(96, 96)
+        icon.setFixedSize(72, 72)
         icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        pixmap = QPixmap(str(APP_ICON_PATH))
-        if not pixmap.isNull():
-            icon.setPixmap(
-                pixmap.scaled(
-                    QSize(88, 88),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
+        image = symbol("doc.text.magnifyingglass", 56)
+        if image.isNull():
+            image = QIcon(str(APP_ICON_PATH))
+        icon.setPixmap(image.pixmap(QSize(56, 56), self.devicePixelRatioF()))
 
-        self.title = QLabel(tr("Open an IPA to begin"))
+        self.title = QLabel()
         self.title.setObjectName("emptyTitle")
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        self.subtitle = QLabel(
-            tr("Inspect signing, permissions, frameworks, and package contents.")
-        )
+        self.subtitle = QLabel()
         self.subtitle.setObjectName("emptySubtitle")
+        self.subtitle.setTextFormat(Qt.TextFormat.PlainText)
         self.subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.subtitle.setWordWrap(True)
 
-        self.open_button = QPushButton(tr("Choose IPA File..."))
+        self.open_button = QPushButton()
         self.open_button.setObjectName("openIpaButton")
         self.open_button.setDefault(True)
         self.open_button.clicked.connect(self.open_requested)
 
-        self.hint = QLabel(tr("or drag and drop an .ipa file here"))
+        self.hint = QLabel()
         self.hint.setObjectName("emptyHint")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.hint.setWordWrap(True)
 
         self.drop_panel = QFrame()
         self.drop_panel.setObjectName("dropPanel")
         self.drop_panel.setProperty("dragActive", False)
-        self.drop_panel.setMinimumSize(520, 360)
+        self.drop_panel.setMinimumSize(520, 280)
         self.drop_panel.setMaximumSize(620, 400)
 
         content = QVBoxLayout(self.drop_panel)
+        content.setAlignment(Qt.AlignmentFlag.AlignCenter)
         content.setContentsMargins(48, 36, 48, 36)
         content.setSpacing(0)
         content.addWidget(icon, 0, Qt.AlignmentFlag.AlignCenter)
@@ -683,99 +665,7 @@ class EmptyState(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(48, 48, 48, 48)
         layout.addWidget(self.drop_panel, 0, Qt.AlignmentFlag.AlignCenter)
-        if jctools:
-            self.drop_panel.setMinimumHeight(280)
-            content.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.hint.setWordWrap(False)
-            self.subtitle.setTextFormat(Qt.TextFormat.PlainText)
-            icon.setFixedSize(72, 72)
-            image = symbol("doc.text.magnifyingglass", 56)
-            if not image.isNull():
-                icon.setPixmap(image.pixmap(QSize(56, 56), self.devicePixelRatioF()))
-            self.set_loading(None)
-        else:
-            self._apply_palette()
-
-    def _apply_palette(self) -> None:
-        if self._jctools or self._updating_palette:
-            return
-        self._updating_palette = True
-        palette = self.palette()
-        window = palette.window().color()
-        base = palette.base().color()
-        text = palette.windowText().color()
-        highlight = palette.highlight().color()
-        highlighted_text = palette.highlightedText().color()
-        panel = _mix_color(window, base, 0.42)
-        border = _mix_color(panel, text, 0.16)
-        secondary = _mix_color(panel, text, 0.66)
-        drag_background = _mix_color(panel, highlight, 0.10)
-        disabled_background = _mix_color(panel, text, 0.14)
-        disabled_text = _mix_color(panel, text, 0.46)
-
-        try:
-            self.setStyleSheet(
-                f"""
-            QWidget#emptyState {{
-                background-color: {window.name()};
-            }}
-            QFrame#dropPanel {{
-                background-color: {panel.name()};
-                border: 1px solid {border.name()};
-                border-radius: 8px;
-            }}
-            QFrame#dropPanel[dragActive="true"] {{
-                background-color: {drag_background.name()};
-                border: 2px solid {highlight.name()};
-            }}
-            QLabel {{
-                border: none;
-                background: transparent;
-                color: {text.name()};
-                letter-spacing: 0;
-            }}
-            QLabel#emptyTitle {{
-                font-size: 21px;
-                font-weight: 600;
-            }}
-            QLabel#emptySubtitle, QLabel#emptyHint {{
-                color: {secondary.name()};
-                font-size: 14px;
-            }}
-            QPushButton#openIpaButton {{
-                color: {highlighted_text.name()};
-                background-color: {highlight.name()};
-                border: 1px solid {highlight.name()};
-                border-radius: 6px;
-                min-width: 210px;
-                min-height: 42px;
-                padding: 0 20px;
-                font-size: 14px;
-                font-weight: 600;
-                letter-spacing: 0;
-            }}
-            QPushButton#openIpaButton:hover {{
-                background-color: {highlight.lighter(112).name()};
-                border-color: {highlight.lighter(112).name()};
-            }}
-            QPushButton#openIpaButton:pressed {{
-                background-color: {highlight.darker(112).name()};
-                border-color: {highlight.darker(112).name()};
-            }}
-            QPushButton#openIpaButton:disabled {{
-                color: {disabled_text.name()};
-                background-color: {disabled_background.name()};
-                border-color: {border.name()};
-            }}
-                """
-            )
-        finally:
-            self._updating_palette = False
-
-    def changeEvent(self, event: QEvent) -> None:
-        super().changeEvent(event)
-        if event.type() in (QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange):
-            self._apply_palette()
+        self.set_loading(None)
 
     def set_drag_active(self, active: bool) -> None:
         if self.property("dragActive") == active:
@@ -788,25 +678,16 @@ class EmptyState(QWidget):
 
     def set_loading(self, file_name: str | None) -> None:
         loading = file_name is not None
-        self.title.setText(tr("Analyzing IPA...") if loading else tr("Open an IPA to begin"))
-        self.subtitle.setText(
-            file_name
-            if loading
-            else tr("Inspect signing, permissions, frameworks, and package contents.")
-        )
+        self.title.setText(tr("Analyzing IPA...") if loading else tr("IPA Inspector"))
+        self.subtitle.setVisible(loading)
+        self.subtitle.setText(self.subtitle.fontMetrics().elidedText(
+            file_name or "", Qt.TextElideMode.ElideMiddle, 400
+        ))
         self.open_button.setText(tr("Analyzing...") if loading else tr("Choose IPA File..."))
         self.open_button.setEnabled(not loading)
         self.hint.setText(
             tr("Reading package metadata...") if loading else tr("or drag and drop an .ipa file here")
         )
-        if self._jctools:
-            self.subtitle.setVisible(loading)
-            if file_name:
-                self.subtitle.setText(self.subtitle.fontMetrics().elidedText(
-                    file_name, Qt.TextElideMode.ElideMiddle, 400
-                ))
-            else:
-                self.title.setText(tr("IPA Inspector"))
 
 
 class MainWindow(QMainWindow):
@@ -816,7 +697,6 @@ class MainWindow(QMainWindow):
         *,
         title: str = "IPA Analyzer",
         files_directory: Path | None = None,
-        jctools: bool = False,
     ) -> None:
         super().__init__()
         self._application_title = tr(title)
@@ -853,7 +733,7 @@ class MainWindow(QMainWindow):
         file_menu.addSeparator()
         file_menu.addAction(self.export_images_action)
 
-        self.empty_state = EmptyState(jctools=jctools)
+        self.empty_state = EmptyState()
         self.empty_state.open_requested.connect(self.open_ipa)
 
         self.navigation = QListWidget()
@@ -897,27 +777,11 @@ class MainWindow(QMainWindow):
             )
         )
 
-        if jctools:
-            self.setStyleSheet(INSPECTOR_STYLE)
-            self.analysis_view = InspectorView(
-                self.pages, self.navigation, self.stack, self.open_another_button, self.export_images_button
-            )
-            self.statusBar().setSizeGripEnabled(False)
-        else:
-            self.sidebar = QWidget()
-            self.sidebar.setFixedWidth(200)
-            sidebar_layout = QVBoxLayout(self.sidebar)
-            sidebar_layout.setContentsMargins(8, 8, 8, 10)
-            sidebar_layout.setSpacing(8)
-            sidebar_layout.addWidget(self.navigation, 1)
-            sidebar_layout.addWidget(self.export_images_button)
-            sidebar_layout.addWidget(self.open_another_button)
-
-            self.analysis_view = QWidget()
-            layout = QHBoxLayout(self.analysis_view)
-            layout.setContentsMargins(0, 0, 0, 0)
-            layout.addWidget(self.sidebar)
-            layout.addWidget(self.stack, 1)
+        self.setStyleSheet(INSPECTOR_STYLE)
+        self.analysis_view = InspectorView(
+            self.pages, self.navigation, self.stack, self.open_another_button, self.export_images_button
+        )
+        self.statusBar().setSizeGripEnabled(False)
 
         self.content_stack = QStackedWidget()
         self.content_stack.addWidget(self.empty_state)
@@ -1047,8 +911,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{app_name} - {self._application_title}")
         self._has_result = True
         self._current_ipa_path = result.ipa_path
-        if isinstance(self.analysis_view, InspectorView):
-            self.analysis_view.set_result(result)
+        self.analysis_view.set_result(result)
         self.empty_state.set_loading(None)
         self.content_stack.setCurrentWidget(self.analysis_view)
         self.statusBar().setVisible(True)

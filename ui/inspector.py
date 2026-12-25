@@ -1,4 +1,4 @@
-"""JCTools window layout for the shared IPA analysis pages."""
+"""IPA analysis layout shared by the standalone app and JCTools."""
 
 from __future__ import annotations
 

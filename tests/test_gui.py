@@ -32,22 +32,29 @@ class GUISmokeTests(unittest.TestCase):
         cls.empty_state_class = EmptyState
         cls.window_class = MainWindow
 
-    def test_jctools_language_reaches_the_window_and_preserves_ipa_values(self) -> None:
+    def test_gui_launch_modes_share_inspector_and_preserve_ipa_values(self) -> None:
         from gui_main import main
         from ui.app import MainWindow
-        from ui.localization import configure_language
+        from ui.inspector import InspectorView
+        from ui.localization import configure_language, tr
 
         self.addCleanup(configure_language, "en")
-        for language, title, button, overview, field, diagnostic in (
-            ("en", "IPA Inspector — JCTools", "Choose IPA File...", "Overview", "App Name",
+        for flags, language, title, button, overview, field, diagnostic in (
+            ([], "en", "IPA Analyzer", "Choose IPA File...", "Overview", "App Name",
              "IPA file does not exist: /tmp/File.ipa"),
-            ("zh-Hans", "IPA 分析 — JCTools", "选择 IPA 文件…", "概览", "应用名称",
+            (["--build"], "zh-Hans", "IPA 分析", "选择 IPA 文件…", "概览", "应用名称",
+             "IPA 文件不存在：/tmp/File.ipa"),
+            (["--jctools"], "en", "IPA Inspector — JCTools", "Choose IPA File...", "Overview", "App Name",
+             "IPA file does not exist: /tmp/File.ipa"),
+            (["--jctools"], "zh-Hans", "IPA 分析 — JCTools", "选择 IPA 文件…", "概览", "应用名称",
              "IPA 文件不存在：/tmp/File.ipa"),
         ):
-            with self.subTest(language=language):
+            with self.subTest(flags=flags, language=language):
                 def check_window(*args, **kwargs):
                     window = MainWindow(*args, **kwargs)
                     self.assertEqual(window.windowTitle(), title)
+                    self.assertEqual(window.empty_state.title.text(), tr("IPA Inspector"))
+                    self.assertIsInstance(window.analysis_view, InspectorView)
                     self.assertEqual(window.empty_state.open_button.text(), button)
                     self.assertEqual(window.navigation.item(0).text(), overview)
                     result = IPAAnalysisResult(
@@ -62,12 +69,12 @@ class GUISmokeTests(unittest.TestCase):
                     return window
 
                 with patch("ui.app.MainWindow", side_effect=check_window):
-                    self.assertEqual(main(["--jctools", "-AppleLanguages", f"({language})", "--smoke-test"]), 0)
+                    self.assertEqual(main([*flags, "-AppleLanguages", f"({language})", "--smoke-test"]), 0)
 
     def test_inspector_updates_header_and_sections_for_a_replacement_ipa(self) -> None:
         from ui.localization import tr
 
-        window = self.window_class(title="IPA Inspector — JCTools", jctools=True)
+        window = self.window_class(title="IPA Inspector — JCTools")
         self.addCleanup(window.close)
         window.resize(880, 600)
         window.show()
@@ -236,7 +243,7 @@ class GUISmokeTests(unittest.TestCase):
     def test_window_accepts_analysis_result(self) -> None:
         window = self.window_class()
         self.assertIs(window.content_stack.currentWidget(), window.empty_state)
-        self.assertEqual(window.empty_state.title.text(), "Open an IPA to begin")
+        self.assertEqual(window.empty_state.title.text(), "IPA Inspector")
         self.assertEqual(window.empty_state.open_button.text(), "Choose IPA File...")
         self.assertTrue(window.statusBar().isHidden())
         self.assertFalse(window.windowIcon().isNull())
